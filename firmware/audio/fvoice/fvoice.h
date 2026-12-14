@@ -11,6 +11,7 @@ enum { FC_NONE, FC_K, FC_S, FC_SH, FC_T, FC_CH, FC_TS, FC_N, FC_H, FC_F, FC_M, F
 /* English (0.9): a syllable as phoneme codes, 0 = none. Codes are firmware/song/english.h's EP_* (ARPAbet order,
    1..15 vowels, 16..39 consonants) plus 40 = AX, the schwa (an unstressed AH); tests check the numbering. */
 #define FV_EP_AX 40
+#define FV_CNOISE_N 64      /* >= FV_NCLS (checked in fvoice.c) */
 typedef struct { uint8_t on[3], v, co[4]; } FvSyl;
 /* mouth pictures (fv_viseme) */
 enum { FVV_REST, FVV_MBP, FVV_FV, FVV_TH, FVV_EE, FVV_EH, FVV_AH, FVV_OH, FVV_OO, FVV_UH, FVV_L, FVV_R, FVV_N };
@@ -51,6 +52,7 @@ typedef struct {
     /* English: the vowel's formant shape (Japanese: = vowel), a diphthong's second shape (255: none) and the blocks
        until its glide; queued onset / coda consonant classes; coda: the release starts at the coda's held end */
     uint8_t vsh, vsh2, oqn, kqn, coda, oq[2], kq[3];
+    uint8_t cnoise[FV_CNOISE_N];   /* noise level per consonant class, % (default 100); on top of clevel */
     uint16_t dgl;
 } FvVoice;
 void fv_init(FvVoice *v);

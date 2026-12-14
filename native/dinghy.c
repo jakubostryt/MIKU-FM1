@@ -102,6 +102,7 @@ _Static_assert(WD_OUTFIT_N==PERF_OUTFIT_N,"wardrobe metadata mismatch");
 #include "firmware/song/song.c"
 #include "firmware/song/song_io.c"
 #include "firmware/song/mora.c"
+#include "firmware/nsx39/nsx39.c"
 #include "firmware/song/gen.c"
 #define GEN_NEXT_NO_STACK_WRAPPER
 #include "firmware/song/gen_next.c"
@@ -130,7 +131,9 @@ _Static_assert(WD_OUTFIT_N==PERF_OUTFIT_N,"wardrobe metadata mismatch");
 #define FACE_Y 184u
 enum { PG_STAGE, PG_DANCE, PG_SONG, PG_PATTERN, PG_MIXER, PG_GEN, PG_LYRICS, PG_PHRASE, PG_VISUALS, PG_LIBRARY, PG_BANK, PG_N };
 static Engine en;
-static uint32_t vmora(uint32_t kt);                 /* phrase_ui.inc: the syllable a vocal note-on sings */
+static uint32_t vmora(uint32_t kt,uint32_t note);   /* phrase_ui.inc: the syllable a vocal note-on sings */
+static Nsx nsx;                                     /* NSX-39 behaviour layer (firmware/nsx39): the keys and USB MIDI of STAGE / DANCE / LIBRARY */
+static uint8_t nsx_sel;                             /* hold SEL + turn ALGORITHM: 0 do-re-mi, 1..5 a i u e o, 6..20 text slots 1..15, 21 FREE (the SELECT syllable, as in Miku-FM) */
 static uint32_t app_idle_ready;
 static Song sg;
 static Undo un;
@@ -586,6 +589,10 @@ static void mkx_app(const uint8_t *p,uint32_t n);   /* phrase_ui.inc: Miku SysEx
 static void app_sysex(const uint8_t *p,uint32_t n){
     DxsInfo in;uint32_t r;
     if(n&&p[0]==0x7Du){mkx_app(p,n);return;}
+    if(n>=5u&&p[0]==0x43u&&p[1]==0x79u){                   /* NSX-39 lyric SysEx: 43 79 09 11 0A slot chars (F0 / F7 not included) */
+        if(nsx_sysex_frame(&nsx,p,n)==NSX_OK)toast("NSX LYRIC",0);
+        return;
+    }
     if(imp_busy)return;
     r=dxs_parse(p,n,imp,&in);
     if(in.kind==DXS_NONE)return;                           /* another Yamaha message: not ours */
@@ -680,7 +687,7 @@ static void mi_on(uint32_t n,uint32_t kt){
     if(!n)return;
     if(kt==TR_DRUMS){uint32_t k=n%12u;en_post(&en,EN_ON,kt,k<6u?k:k-6u,0);return;}      /* the 12 keys' drum map, in every octave */
     if(mi_own[n]&7u)mi_off(n);                              /* retrigger, or the note belonged to another track */
-    if(en_post(&en,EN_ON,kt,n,vmora(kt)))mi_own[n]=(uint8_t)(kt+1u);
+    if(en_post(&en,EN_ON,kt,n,vmora(kt,n)))mi_own[n]=(uint8_t)(kt+1u);
 }
 static void midi_controls(uint32_t kt){
     uint32_t t;
@@ -1197,6 +1204,15 @@ static void pop(uint32_t kind,uint32_t id,const char *name,uint32_t v){   /* wha
     toast(popbuf,0);
     vis_kind=kind;vis_id=id;
 }
+/* NSX-39 mode: hold SEL and turn ALGORITHM (turning it alone is still the character) */
+static const char *const nsxname[NSX_NSELECT+1u]={"DO RE MI","VOWEL A","VOWEL I","VOWEL U","VOWEL E","VOWEL O","TEXT 1","TEXT 2","TEXT 3",
+    "TEXT 4","TEXT 5","TEXT 6","TEXT 7","TEXT 8","TEXT 9","TEXT 10","TEXT 11","TEXT 12","TEXT 13","TEXT 14","TEXT 15","FREE"};
+static void nsx_turn(int32_t d){
+    nsx_sel=(uint8_t)wr((int32_t)nsx_sel+d,(int32_t)NSX_NSELECT+1);
+    if(nsx_sel<NSX_NSELECT)nsx_select(&nsx,nsx_sel);
+    popbuf[0]=0;cat(popbuf,"NSX ");cat(popbuf,nsxname[nsx_sel]);
+    toast(popbuf,0);vis_kind=VS_NONE;mk(0x20u);
+}
 static void dial_step(void){                               /* ease the dial toward the selected syllable (main loop, STAGE) */
     int32_t t=(int32_t)ed_mora*256,d;
     if(dial_q<0){dial_q=t;return;}
@@ -1383,6 +1399,7 @@ static void app_main(void){
     if(pf.slot<SF_COUNT)sf_load(&sg,pf.slot);else song_demo(&sg);
     {uint32_t n=sload(pf.slot);if(n)song_decode(&sg,enc,n);}   /* untouched (= the demo) when it fails */
     un_init(&un);
+    nsx_init(&nsx);nsx_select(&nsx,nsx_sel);
     while(!en.up)platform_poll();
     pf_apply();
     perf_init(&performance);
@@ -1534,7 +1551,10 @@ static void app_main(void){
                 ed_mora=(uint32_t)wr((int32_t)ed_mora+dS,MORA_N);mk(0x20u);
                 /* Selection only: keys own live note-on/off; PATTERN ctl() owns its editor audition. */
             }
-            if(dA){tweak(&sg.vx.chr,dA,0,VC_N-1);pop(VS_CHR,0,"CHARACTER",sg.vx.chr);}
+            if(dA){
+                if(fm1_in.buttons&(1u<<BTN_SEL)){nsx_turn(dA);lp_on[1]=2;}   /* the modifier gesture consumes the language tap */
+                else{tweak(&sg.vx.chr,dA,0,VC_N-1);pop(VS_CHR,0,"CHARACTER",sg.vx.chr);}
+            }
             if(dP && sg.vx.lang==VL_ANIMAL && (fm1_in.buttons&(1u<<BTN_SEL))){
                 uint32_t rate=(uint32_t)cl((int32_t)animal_rate+dP*2,0,100);
                 if(en_post(&en,EN_RATE,rate,0,0))animal_rate=rate;
@@ -1660,7 +1680,7 @@ static void app_main(void){
                 kn[k]=(uint8_t)n;kn_track[k]=(uint8_t)kt;
                 if(page==PG_PHRASE&&ph_editing){ph_key_type(k);kn_track[k]=0xFFu;continue;}   /* typing: no sound */
                 if(kt==TR_DRUMS){if(k<6u)en_post(&en,EN_ON,kt,k,0);else if(k<12u)en_post(&en,EN_ON,kt,k-6u,0);}
-                else en_post(&en,EN_ON,kt,(uint32_t)n,vmora(kt));
+                else en_post(&en,EN_ON,kt,(uint32_t)n,vmora(kt,(uint32_t)n));
                 if(page==PG_PATTERN)kwrite(k,(uint32_t)n);else if(page==PG_LYRICS)lyric_key((uint32_t)n);
             }
             pv_off=0;

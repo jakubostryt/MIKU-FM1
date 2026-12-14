@@ -18,6 +18,7 @@
 #define CPN(c, i) (fv_cpn + ((c) * FV_NPH + (i)) * 3)
 #define PMAX 45055
 #define P_C5 24576              /* pitch units of MIDI 72 */
+_Static_assert(FV_NCLS <= FV_CNOISE_N, "cnoise too small");
 static void quiet(FvVoice *v) { v->lp = v->sp = v->np = v->ny1 = v->ny2 = 0; for (int i = 0; i < FV_NR; i++) v->y1[i] = v->y2[i] = 0; }
 static int32_t clampi(int32_t x, int32_t lo, int32_t hi) { return x < lo ? lo : x > hi ? hi : x; }
 static uint32_t xs(uint32_t x) { x ^= x << 13; x ^= x >> 17; x ^= x << 5; return x; }
@@ -76,6 +77,7 @@ static void enter(FvVoice *v) {                 /* load phase v->cph of class v-
     v->vgt = p[3] << 9; v->clt = p[4] << 8;
     if (v->cshp == FV_NAS0 || v->cshp == FV_NAS1) { v->clt = (v->clt * fv_nbo[clampi((v->ptgt * 3) >> 10, 0, 127)]) >> 12; if (v->clt > 40000) v->clt = 40000; }
     v->nlt = (int32_t)(q[0] * vs) >> 14; v->apt = q[1] << 1; v->nkd = q[2]; v->nab = q[2] != 0;
+    if (v->cons < FV_CNOISE_N && v->cnoise[v->cons] != 100) { v->nlt = v->nlt * v->cnoise[v->cons] / 100; v->apt = v->apt * v->cnoise[v->cons] / 100; }
     if (v->clevel != 100) { v->nlt = v->nlt * v->clevel / 100; v->apt = v->apt * v->clevel / 100; }
     if (p[5]) for (int i = 0; i < 3; i++) v->nbc[i] = fv_nbt[((p[5] - 1) * 5 + v->vowel) * 3 + i];
 }
@@ -84,7 +86,7 @@ void fv_init(FvVoice *v) {
     v->vib_rate = 55; v->vib_delay = 150; v->porta = 60; v->attack = 8; v->release = 60;
     v->breath = 6; v->bright = 100; v->noise = 0x12345678u; v->rng = 0x9E3779B9u; v->velg = 100;
     v->human = 80; v->scoop = 40; v->scoop_ms = 75; v->chr = FV_CHR0;
-    v->tension = 50; v->cscale = v->vscale = 100; v->clevel = 100;
+    v->tension = 50; v->cscale = v->vscale = 100; v->clevel = 100; for (int i = 0; i < FV_CNOISE_N; i++) v->cnoise[i] = 100;
     v->vg = v->vgt = 65536; v->cl = v->clt = 32768; v->km = FV_KM; v->cshp = FV_SHV; v->vsh2 = 255;
     load(v, 1, 0);
 }

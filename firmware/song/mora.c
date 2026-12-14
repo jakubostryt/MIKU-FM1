@@ -20,6 +20,11 @@ static const Mo mo[MORA_N] = {
     M("ba",A,B),M("bi",I,B),M("bu",U,B),M("be",E,B),M("bo",O,B),
     M("pa",A,P),M("pi",I,P),M("pu",U,P),M("pe",E,P),M("po",O,P),
     M("sha",A,SH),M("ja",A,J),M("rya",A,R), /* appended IDs: existing 0..69 unchanged; rya uses the R->A approximation */
+    /* appended 73..99: the NSX-39 character table pairs this table lacked (firmware/nsx39); existing IDs unchanged */
+    M("si",I,S),M("zi",I,Z),M("shu",U,SH),M("she",E,SH),M("sho",O,SH),M("jyu",U,J),M("je",E,J),M("jyo",O,J),
+    M("ti",I,T),M("tu",U,T),M("di",I,D),M("du",U,D),M("cha",A,CH),M("chu",U,CH),M("che",E,CH),M("cho",O,CH),
+    M("tsa",A,TS),M("tsi",I,TS),M("tse",E,TS),M("tso",O,TS),M("fa",A,F),M("fi",I,F),M("fe",E,F),M("fo",O,F),
+    M("wi",I,W),M("we",E,W),M("hyu",U,H),  /* hyu: the plain H+U pair the table lacked (fu is F+U) */
 };
 const char *mora_str(uint32_t i){return i<MORA_N?mo[i].r:"";}
 uint32_t mora_vowel(uint32_t i){return i<MORA_N?mo[i].v:MV_A;}

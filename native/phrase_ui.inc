@@ -39,7 +39,17 @@ static uint32_t ph_next(void){
     }
     return ed_mora;
 }
-static uint32_t vmora(uint32_t kt){return kt==TR_VOCAL&&page==PG_PHRASE&&!ph_editing?ph_next():ed_mora;}
+/* NSX-39 modes (nsx_sel < NSX_NSELECT) decide the syllable on the voice's home pages, for the keys and for USB MIDI alike; PHRASE,
+   the other pages and FREE keep the Miku-FM behaviour (ed_mora = the SELECT syllable) */
+static uint32_t vmora(uint32_t kt,uint32_t note){
+    if(kt==TR_VOCAL&&page==PG_PHRASE&&!ph_editing)return ph_next();
+    if(kt==TR_VOCAL&&nsx_sel<NSX_NSELECT&&(page==PG_STAGE||page==PG_DANCE||page==PG_LIBRARY)){
+        NsxNote r=nsx_note_on(&nsx,(uint8_t)(note>127u?127u:note));
+        uint32_t m=nsx_mora(&r);
+        if(m)return m;
+    }
+    return ed_mora;
+}
 static void ph_place_here(void){                  /* REC: the phrase into the VOCAL patterns from the cursor row on */
     uint32_t p,used=0,k,npat=0;int r;
     if(!ph_ok||!ph_cur.n){toast("EMPTY PHRASE - EDIT TO WRITE",1);return;}

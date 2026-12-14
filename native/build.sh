@@ -35,6 +35,8 @@ for f in fvoice.c fvoice.h fvoice_tables.h; do cp "$ROOT/firmware/audio/fvoice/$
 cp "$ROOT"/firmware/audio/fmband/fmband*.[ch] firmware/src/firmware/audio/fmband/
 cp "$ROOT"/firmware/audio/vfx/vfx.[ch] firmware/src/firmware/audio/vfx/
 cp "$ROOT"/firmware/song/*.[ch] firmware/src/firmware/song/
+mkdir -p firmware/src/firmware/nsx39
+cp "$ROOT"/firmware/nsx39/nsx39.[ch] firmware/src/firmware/nsx39/
 mkdir -p firmware/src/firmware/audio/dx7
 cp "$ROOT"/firmware/audio/dx7/*.[ch] firmware/src/firmware/audio/dx7/
 cp "$ROOT"/firmware/app/engine.[ch] firmware/src/firmware/app/

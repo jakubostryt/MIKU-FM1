@@ -190,3 +190,15 @@ if(EDITOR_NODE_EXECUTABLE)
     "-DVECTORS=$<TARGET_FILE:editor_vectors>" "-DNODE=${EDITOR_NODE_EXECUTABLE}"
     -P "${CMAKE_SOURCE_DIR}/tests/test_editor.cmake")
 endif()
+
+# NSX-39 layer (Pocket Miku behaviour: character table, lyric slots, SysEx, do-re-mi / vowel / text modes). Pure C, no engine.
+add_library(nsx39 STATIC firmware/nsx39/nsx39.c firmware/song/mora.c)
+target_include_directories(nsx39 PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+if(NOT MSVC)
+  target_compile_options(nsx39 PRIVATE -Wall -Wextra -Wpedantic)
+endif()
+add_executable(miku_nsx39_tests tests/test_nsx39.c)
+target_link_libraries(miku_nsx39_tests PRIVATE nsx39)
+add_test(NAME nsx39 COMMAND miku_nsx39_tests)
+add_executable(nsx39_demo tools/nsx39_demo.c)
+target_link_libraries(nsx39_demo PRIVATE nsx39 miku_core m)
